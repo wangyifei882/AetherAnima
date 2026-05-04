@@ -1,0 +1,210 @@
+<!DOCTYPE html>
+<html lang="zh">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>AI 动漫短剧管理台</title>
+<style>
+  *{margin:0;padding:0;box-sizing:border-box}
+  body{font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;background:#0f0f1a;color:#e0e0e0;min-height:100vh}
+  .header{background:#1a1a2e;padding:12px 24px;display:flex;align-items:center;gap:16px;border-bottom:1px solid #2a2a4a}
+  .header h1{font-size:18px;color:#7c7cff}
+  .header select{background:#2a2a4a;color:#e0e0e0;border:1px solid #3a3a5a;padding:6px 12px;border-radius:6px;font-size:14px}
+  .header button{background:#5c5cff;color:#fff;border:none;padding:8px 16px;border-radius:6px;cursor:pointer;font-size:14px}
+  .header button:hover{background:#7c7cff}
+  .tabs{display:flex;gap:0;border-bottom:1px solid #2a2a4a;background:#1a1a2e;padding:0 24px}
+  .tab{padding:10px 20px;cursor:pointer;color:#888;border-bottom:2px solid transparent;font-size:14px}
+  .tab.active{color:#7c7cff;border-bottom-color:#7c7cff}
+  .content{padding:24px;max-width:1400px;margin:0 auto}
+  .hidden{display:none!important}
+  .card{background:#1a1a2e;border-radius:8px;padding:16px;margin-bottom:12px;border:1px solid #2a2a4a}
+  .card h3{font-size:15px;margin-bottom:8px;color:#7c7cff}
+  .grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(200px,1fr));gap:12px}
+  .grid-item{background:#12121f;border-radius:8px;overflow:hidden;border:1px solid #2a2a4a}
+  .grid-item img,.grid-item video{width:100%;display:block}
+  .grid-item .label{padding:8px;font-size:12px;color:#888}
+  .status-dot{display:inline-block;width:8px;height:8px;border-radius:50%;margin-right:6px}
+  .status-done{background:#4caf50}
+  .status-rendering{background:#ff9800}
+  .status-draft{background:#888}
+  .status-failed{background:#f44336}
+  .shot-list{display:flex;flex-wrap:wrap;gap:8px}
+  .shot-chip{padding:4px 10px;border-radius:12px;font-size:12px;background:#2a2a4a}
+  .shot-chip.success{background:#1b5e20}
+  .shot-chip.failed{background:#5e1b1b}
+  .shot-chip.pending{background:#2a2a4a}
+  textarea{width:100%;min-height:200px;background:#12121f;color:#e0e0e0;border:1px solid #2a2a4a;padding:12px;border-radius:8px;font-size:14px;resize:vertical}
+  input[type=text],input[type=file]{width:100%;padding:10px;background:#12121f;color:#e0e0e0;border:1px solid #2a2a4a;border-radius:6px;margin-bottom:12px}
+  .progress-bar{height:4px;background:#2a2a4a;border-radius:2px;margin-top:8px;overflow:hidden}
+  .progress-bar .fill{height:100%;background:#7c7cff;transition:width .3s}
+  .log{background:#12121f;border-radius:8px;padding:12px;max-height:300px;overflow-y:auto;font-family:monospace;font-size:12px;white-space:pre-wrap;color:#888;margin-top:8px}
+</style>
+</head>
+<body>
+
+<div class="header">
+  <h1>AI 动漫短剧管理台</h1>
+  <select id="project-select" onchange="selectProject()"><option value="">选择项目...</option></select>
+  <button onclick="refreshProjects()">刷新</button>
+</div>
+
+<div class="tabs">
+  <div class="tab active" data-tab="dash">项目详情</div>
+  <div class="tab" data-tab="create">新建 & 运行</div>
+  <div class="tab" data-tab="history">历史记录</div>
+</div>
+
+<div class="content">
+  <!-- 详情 -->
+  <div id="dash" class="tab-content">
+    <div id="dash-content"><p style="color:#888">请选择一个项目</p></div>
+  </div>
+
+  <!-- 新建 -->
+  <div id="create" class="tab-content hidden">
+    <div class="card">
+      <h3>创建项目 & 上传剧本</h3>
+      <input type="text" id="proj-name" placeholder="项目名称">
+      <input type="file" id="script-file" accept=".txt">
+      <button onclick="createAndRun()">创建并运行</button>
+      <div id="run-log" class="log" style="margin-top:12px"></div>
+      <div class="progress-bar"><div id="run-progress" class="fill" style="width:0%"></div></div>
+    </div>
+  </div>
+
+  <!-- 历史 -->
+  <div id="history" class="tab-content hidden">
+    <div id="history-content"></div>
+  </div>
+</div>
+
+<script>
+const $=s=>document.querySelector(s);
+const API='/api';
+
+async function refreshProjects(){
+  const res=await fetch(API+'/projects');
+  const data=await res.json();
+  const sel=$('#project-select');
+  sel.innerHTML='<option value="">选择项目...</option>'+data.map(p=>
+    `<option value="${p.id}">#${p.id} ${p.name} [${p.status}]</option>`
+  ).join('');
+}
+
+async function selectProject(){
+  const pid=$('#project-select').value;
+  if(!pid)return;
+  const res=await fetch(API+'/projects/'+pid);
+  const p=await res.json();
+  if(p.error)return;
+
+  const chars=p.characters||[];
+  const shots=p.shots||[];
+  const done=shots.filter(s=>s.status==='success').length;
+  const pct=shots.length?Math.round(done/shots.length*100):0;
+
+  $('#dash-content').innerHTML=`
+    <div class="card">
+      <h3>#${p.id} ${p.name}</h3>
+      <p>状态: <span class="status-dot status-${p.status}"></span>${p.status} | ${shots.length} 分镜 | ${done}/${shots.length} 完成 | ${pct}%</p>
+      <div class="progress-bar"><div class="fill" style="width:${pct}%"></div></div>
+    </div>
+    <div class="card">
+      <h3>角色 (${chars.length})</h3>
+      <div class="grid">${chars.map(c=>`
+        <div class="grid-item">
+          ${c.card_image_path?`<img src="${API}/assets/${c.card_image_path.replace(/\\\\/g,'/')}" onerror="this.style.display='none'">`:''}
+          <div class="label">${c.name}</div>
+        </div>
+      `).join('')}</div>
+    </div>
+    <div class="card">
+      <h3>分镜 (${shots.length})</h3>
+      <div class="shot-list">${shots.map(s=>`
+        <span class="shot-chip ${s.status}">#${s.index} ${s.status}</span>
+      `).join('')}</div>
+    </div>
+    <div class="card">
+      <h3>视频预览</h3>
+      <div class="grid">${shots.filter(s=>s.video_path).map(s=>`
+        <div class="grid-item">
+          <video controls src="${API}/assets/${(s.video_path||'').replace(/\\\\/g,'/')}"></video>
+          <div class="label">Shot ${s.index}</div>
+        </div>
+      `).join('')}</div>
+    </div>
+    <div class="card">
+      <h3>最终合成</h3>
+      ${p.status==='done'?`<p>查找 output 目录: <code>assets/project_${p.id}/output/</code></p>`:'<p>项目未完成</p>'}
+    </div>
+  `;
+}
+
+async function createAndRun(){
+  const name=$('#proj-name').value.trim();
+  const file=$('#script-file').files[0];
+  if(!name||!file){alert('请填写名称并选择剧本文件');return}
+
+  const log=$('#run-log');
+  log.textContent='创建项目中...\n';
+
+  const form=new FormData();
+  form.append('name',name);
+  form.append('script',file);
+  const r1=await fetch(API+'/projects',{method:'POST',body:form});
+  const proj=await r1.json();
+  log.textContent+=`项目已创建: #${proj.id} ${proj.name}\n开始运行...\n`;
+
+  const r2=await fetch(API+'/projects/'+proj.id+'/run',{method:'POST'});
+  const run=await r2.json();
+  if(run.status==='started'){
+    log.textContent+=`运行已启动！\n`;
+    $('#project-select').value=proj.id;
+    refreshProjects();
+
+    // 轮询状态
+    let tick=0;
+    const poll=setInterval(async()=>{
+      tick++;
+      const r=await fetch(API+'/projects/'+proj.id);
+      const p=await r.json();
+      const done=p.shots.filter(s=>s.status==='success').length;
+      const total=p.shots.length||0;
+      const pct=total?Math.round(done/total*100):0;
+      $('#run-progress').style.width=pct+'%';
+      log.textContent+=`\r分镜: ${done}/${total} (${pct}%)`;
+      if(p.status==='done'||p.status==='failed'){
+        clearInterval(poll);
+        log.textContent+=`\n完成! 状态: ${p.status}`;
+        selectProject();
+      }
+    },5000);
+  }
+}
+
+async function showHistory(){
+  const res=await fetch(API+'/projects');
+  const data=await res.json();
+  $('#history-content').innerHTML=data.map(p=>`
+    <div class="card" style="cursor:pointer" onclick="$('#project-select').value='${p.id}';selectProject();switchTab('dash')">
+      <h3>#${p.id} ${p.name}</h3>
+      <span class="status-dot status-${p.status}"></span>${p.status} | ${p.created_at}
+    </div>
+  `).join('');
+}
+
+// Tab 切换
+document.querySelectorAll('.tab').forEach(t=>{
+  t.addEventListener('click',()=>{
+    document.querySelectorAll('.tab').forEach(x=>x.classList.remove('active'));
+    t.classList.add('active');
+    document.querySelectorAll('.tab-content').forEach(x=>x.classList.add('hidden'));
+    $('#'+t.dataset.tab).classList.remove('hidden');
+    if(t.dataset.tab==='history') showHistory();
+  });
+});
+
+refreshProjects();
+</script>
+</body>
+</html>

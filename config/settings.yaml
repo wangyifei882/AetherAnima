@@ -1,0 +1,54 @@
+llm:
+  provider: deepseek
+  model: deepseek-v4-flash
+  api_key: ${DEEPSEEK_API_KEY}
+  base_url: https://api.deepseek.com/v1
+  temperature: 0.7
+  max_tokens: 4096
+
+image_generator:
+  provider: volcano
+  api_key: ${VOLCANO_ARK_API_KEY}
+  model: doubao-seedream-4-5-251128
+  style_preset: anime_character_sheet
+  resolution: 1920x1920
+
+video_generator:
+  provider: volcano
+  api_key: ${VOLCANO_ARK_API_KEY}
+  model: doubao-seedance-1.5-pro-251215
+  base_url: https://ark.cn-beijing.volces.com/api/v3
+  endpoint_id: ${VOLCANO_ENDPOINT_ID:}
+  resolution: 1080p
+  default_duration: 5.0
+  max_retries: 3
+  mock: false    # true=Mock模式(免Token), false=真实API
+
+tts:
+  provider: alibaba
+  api_key: ${ALIBABA_TTS_API_KEY}
+  model: cosyvoice-v3-flash
+  voice: longanyang
+  default_speed: 1.0
+
+sound_effect:
+  local_library_path: ./assets/audio/sfx_library
+
+paths:
+  assets_dir: ./assets
+  chars_dir: ./assets/chars
+  shots_dir: ./assets/shots
+  audio_dir: ./assets/audio
+  output_dir: ./assets/output
+
+mysql:
+  host: ${MYSQL_HOST:localhost}
+  port: ${MYSQL_PORT:3306}
+  user: ${MYSQL_USER:root}
+  password: ${MYSQL_PASSWORD:}
+  database: aidongman
+
+project:
+  default_subtitle_font: "NotoSansSC-Regular"
+  default_subtitle_size: 48
+  default_subtitle_position: "bottom_center"
